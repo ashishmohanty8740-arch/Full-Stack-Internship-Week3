@@ -1,0 +1,10 @@
+import 'dotenv/config';
+import express from 'express';
+import mongoose from 'mongoose';
+import auth from './routes/auth.js';
+import tasks from './routes/tasks.js';
+const app=express();app.use(express.json({limit:'32kb'}));
+app.get('/api/health',(req,res)=>res.json({status:'ok'}));app.use('/api/auth',auth);app.use('/api/tasks',tasks);
+app.use((err,req,res,next)=>{if(err.code===11000)return res.status(409).json({message:'Email already registered.'});const status=err.status|| (err.name==='ValidationError'?400:500);if(status===500)console.error(err.message);res.status(status).json({message:status===500?'Server error.':err.message});});
+if(!process.env.MONGO_URI||!process.env.JWT_SECRET||process.env.JWT_SECRET.length<32||process.env.JWT_SECRET==='replace_with_a_long_random_secret')throw Error('Configure MONGO_URI and a unique JWT_SECRET of at least 32 characters in .env');
+await mongoose.connect(process.env.MONGO_URI);app.listen(process.env.PORT||5000,'127.0.0.1',()=>console.log('To-do API ready'));

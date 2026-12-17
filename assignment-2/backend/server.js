@@ -1,0 +1,9 @@
+import 'dotenv/config';
+import express from 'express';import multer from 'multer';import sharp from 'sharp';import {randomUUID} from 'node:crypto';import {mkdir,readdir} from 'node:fs/promises';import {fileURLToPath} from 'node:url';import path from 'node:path';
+const app=express();const dir=fileURLToPath(new URL('./uploads/',import.meta.url));await mkdir(dir,{recursive:true});
+const allowed=new Set(['image/jpeg','image/png','image/webp']);const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:5*1024*1024,files:1,parts:2},fileFilter(req,file,cb){cb(allowed.has(file.mimetype)?null:Object.assign(Error('Only JPEG, PNG and WebP images are allowed.'),{status:400}),allowed.has(file.mimetype));}});
+app.use('/uploads',express.static(dir,{setHeaders(res){res.setHeader('X-Content-Type-Options','nosniff');}}));
+app.get('/api/images',async(req,res)=>{const files=await readdir(dir);res.json(files.filter(f=>/^[a-f0-9-]+\.webp$/.test(f)).map(name=>({name,url:'/uploads/'+name})));});
+app.post('/api/upload',upload.single('image'),async(req,res)=>{if(!req.file)return res.status(400).json({message:'Choose an image.'});const name=randomUUID()+'.webp';let image;try{image=sharp(req.file.buffer,{limitInputPixels:25000000});const meta=await image.metadata();if(!['jpeg','png','webp'].includes(meta.format))throw Error();await image.rotate().resize({width:2000,height:2000,fit:'inside',withoutEnlargement:true}).webp({quality:85}).toFile(path.join(dir,name));}catch{return res.status(400).json({message:'Invalid or oversized image.'});}res.status(201).json({name,url:'/uploads/'+name});});
+app.use((err,req,res,next)=>{const status=err instanceof multer.MulterError?400:err.status||500;res.status(status).json({message:err.code==='LIMIT_FILE_SIZE'?'Maximum image size is 5 MB.':status===500?'Server error.':err.message});});
+app.listen(process.env.PORT||5001,'127.0.0.1',()=>console.log('Image API ready'));
